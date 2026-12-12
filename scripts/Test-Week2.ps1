@@ -1,3 +1,4 @@
+# Runs the Week 2 regression cases plus the Week 3 integration cases.
 param([string]$Project = "kitchenflow-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))")
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +18,9 @@ $credentials = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("kitche
 $headers = @{ Authorization = "Basic $credentials" }
 
 function Compose { docker compose -p $Project --profile apps @args }
+function Sql($Statement) {
+    $Statement | docker compose -p $Project exec -T postgres psql -U kitchenflow -d kitchenflow -v ON_ERROR_STOP=1 -At
+}
 function Check($Condition, $Message) { if (!$Condition) { throw $Message } }
 function Wait-Until([scriptblock]$Condition, [string]$Message, [int]$Seconds = 45) {
     $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
@@ -50,6 +54,16 @@ function New-Order {
     Write-Host "POST 201 $($response.Headers.Location[0]) $($response.Content)"
     $order
 }
+function Cancel-Order($Id) {
+    (Invoke-WebRequest "$api/orders/$Id/cancel" -Method Post -SkipHttpErrorCheck).StatusCode
+}
+function Broker-Post($Path, $Body) {
+    Invoke-RestMethod "$management/$Path" -Headers $headers -Method Post -ContentType application/json `
+        -Body ($Body | ConvertTo-Json -Compress)
+}
+function Get-Messages($Queue) {
+    Broker-Post "queues/%2F/$Queue/get" @{ count = 100; ackmode = 'ack_requeue_false'; encoding = 'auto' }
+}
 function Wait-Api {
     Wait-Until {
         try { (Invoke-WebRequest "$api/menu" -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
@@ -67,10 +81,11 @@ try {
     Wait-Api
     $first = New-Order
     $sql = 'SELECT "Status" FROM "Orders" WHERE "Id" = ' + "'$($first.id)'"
-    $status = $sql | docker compose -p $Project exec -T postgres psql -U kitchenflow -d kitchenflow -At
+    $status = Sql $sql
     Check ($status -eq 'Pending') 'PostgreSQL did not store Pending'
-    $apiLogs = Compose logs --no-color order-api | Out-String
-    Check ($apiLogs -match "RabbitMQ confirmed message .* for order $($first.id)") 'Confirmation missing'
+    Wait-Until {
+        (Compose logs --no-color order-api | Out-String) -match "RabbitMQ confirmed message .* for order $($first.id)"
+    } 'Confirmation missing'
     Write-Host 'PASS TC01–TC03 RabbitMQ connection, PostgreSQL Pending, confirm'
 
     Compose up -d --build kitchen-worker
@@ -120,16 +135,36 @@ try {
     Check ((Get-Status $first) -eq 'Ready') 'Order did not persist after API restart'
     Write-Host 'PASS TC11 Order persisted after API restart'
 
+    Compose stop kitchen-worker
     Compose stop rabbitmq
     $outage = New-Order
-    $apiLogs = Compose logs --no-color order-api | Out-String
-    Check ($apiLogs -match "Order $($outage.id) is saved but delivery .* could not be verified") 'Publish failure log missing'
-    Check ($apiLogs -notmatch "confirmed message .* for order $($outage.id)") 'Unexpected confirmation'
+    $pending = 'SELECT count(*) FROM "OutboxMessages" WHERE "OrderId" = ' + "'$($outage.id)'" + ' AND "SentAtUtc" IS NULL'
+    Check ((Sql $pending) -eq '1') 'Outage order was not queued in PostgreSQL'
     Check ((Get-Status $outage) -eq 'Pending') 'Outage order was not persisted'
-    Compose up -d --wait rabbitmq
-    $recovered = New-Order
-    Wait-Until { (Get-Status $recovered) -eq 'Ready' } 'RabbitMQ processing did not recover'
-    Write-Host 'PASS TC12 Unconfirmed publish logged; subsequent order recovered'
+    Wait-Until {
+        (Compose logs --no-color order-api | Out-String) -match "did not confirm outbox message .* for order $($outage.id)"
+    } 'Publish failure log missing'
+    Compose restart order-api
+    Wait-Api
+    $constraint = 'ALTER TABLE "OutboxMessages" ADD CONSTRAINT "reject_test_confirm" CHECK ("OrderId" <> ' +
+        "'$($outage.id)'" + ' OR "SentAtUtc" IS NULL) NOT VALID'
+    Sql $constraint
+    try {
+        Compose up -d --wait rabbitmq
+        Wait-Until { (Get-Queue 'kitchen.orders').messages_ready -ge 2 } 'Failed marker update did not cause redelivery'
+        $messageId = Sql ('SELECT "Id" FROM "OutboxMessages" WHERE "OrderId" = ' + "'$($outage.id)'")
+        $acceptances = @(Compose logs --no-color order-api |
+            Select-String -SimpleMatch "Broker accepted outbox message $messageId for order $($outage.id)")
+        Check ($acceptances.Count -ge 2) 'Publisher did not reuse the outbox message ID'
+        Check ((Sql $pending) -eq '1') 'Uncommitted marker was considered sent'
+    } finally {
+        Sql 'ALTER TABLE "OutboxMessages" DROP CONSTRAINT "reject_test_confirm"'
+    }
+    Wait-Until { (Sql $pending) -eq '0' } 'Confirmed marker was not saved'
+    Compose start kitchen-worker
+    Wait-Until { (Get-Status $outage) -eq 'Ready' } 'Outbox did not dispatch outage order after restart'
+    Write-Host 'PASS TC12 Outbox recovered after API and RabbitMQ restarts'
+    Write-Host 'PASS W3 Confirmed publish with failed marker is retried with the same message ID'
 
     Compose stop kitchen-worker
     $scratch = New-Item -ItemType Directory -Path ".local/$Project/regression/docs" -Force
@@ -138,6 +173,61 @@ try {
         & (Join-Path $PSScriptRoot 'Test-OrderApi.ps1') -BaseUrl $api
     } finally { Pop-Location }
     Write-Host 'PASS TC13 Week 1 HTTP regression suite'
+
+    $body = '{"customerId":1,"items":[{"menuItemId":1,"quantity":1}]}'
+    $rollbackOrder = New-Order
+    $before = Sql 'SELECT (SELECT count(*) FROM "Orders"), (SELECT count(*) FROM "OrderItem"), (SELECT count(*) FROM "OutboxMessages")'
+    Sql @'
+ALTER TABLE "OutboxMessages" ADD CONSTRAINT "reject_test_insert" CHECK (false) NOT VALID
+'@
+    try {
+        $failed = Invoke-WebRequest "$api/orders" -Method Post -ContentType application/json -Body $body -SkipHttpErrorCheck
+        Check ($failed.StatusCode -eq 500) 'Expected outbox write failure'
+        $after = Sql 'SELECT (SELECT count(*) FROM "Orders"), (SELECT count(*) FROM "OrderItem"), (SELECT count(*) FROM "OutboxMessages")'
+        Check ($after -eq $before) 'Order, item or outbox row survived rollback'
+        Check ((Cancel-Order $rollbackOrder.id) -eq 500 -and (Get-Status $rollbackOrder) -eq 'Pending') 'Status survived failed outbox insert'
+    } finally {
+        Sql 'ALTER TABLE "OutboxMessages" DROP CONSTRAINT "reject_test_insert"'
+    }
+    Write-Host 'PASS W3 Atomic rollback on outbox insert failure'
+
+    $null = Invoke-RestMethod "$management/queues/%2F/week3.audit-test" -Headers $headers -Method Put `
+        -ContentType application/json -Body '{"durable":true}'
+    $null = Broker-Post 'bindings/%2F/e/kitchen.events/q/week3.audit-test' @{ routing_key = 'order.status.changed.v1' }
+    $cancelled = New-Order
+    Check ((Cancel-Order $cancelled.id) -eq 204 -and (Cancel-Order $cancelled.id) -eq 204) 'Cancellation failed'
+    Check ((Cancel-Order ([guid]::NewGuid())) -eq 404) 'Missing order did not return 404'
+    Check ((Get-Status $cancelled) -eq 'Cancelled') 'Cancelled state was not persisted'
+    $cancelSql = 'SELECT count(*) FROM "OutboxMessages" WHERE "OrderId" = ' + "'$($cancelled.id)'" + ' AND "Type" = ''OrderStatusChangedV1'''
+    Check ((Sql $cancelSql) -eq '1') 'Repeated cancellation produced an extra event'
+    $sentSql = $cancelSql + ' AND "SentAtUtc" IS NOT NULL'
+    Wait-Until { (Sql $sentSql) -eq '1' } 'Cancellation event was not confirmed'
+    $events = foreach ($name in @('kitchen.notifications.order-status', 'week3.audit-test')) {
+        Get-Messages $name | ForEach-Object { $_.payload | ConvertFrom-Json } |
+            Where-Object { $_.orderId -eq $cancelled.id }
+    }
+    Check (@($events).Count -eq 2 -and $events[0].eventId -eq $events[1].eventId -and
+        $events[0].status -eq 'Cancelled' -and $events[0].version -eq 1) 'Pub/sub did not deliver the same event'
+    Compose start kitchen-worker
+    Wait-Until {
+        (Compose logs --no-color kitchen-worker | Out-String) -match "Skipping order $($cancelled.id) in status Cancelled"
+    } 'Worker processed a cancelled order'
+    Write-Host 'PASS W3 Cancellation wins, repeated call is idempotent, two queues receive the same event'
+
+    $preparing = New-Order
+    Wait-Until { (Get-Status $preparing) -eq 'Preparing' } 'Preparing was not observed'
+    Check ((Cancel-Order $preparing.id) -eq 409) 'Worker claim should win'
+    Wait-Until { (Get-Status $preparing) -eq 'Ready' } 'Order did not reach Ready'
+    Check ((Cancel-Order $preparing.id) -eq 409) 'Ready order should reject cancellation'
+    $statusSql = 'SELECT count(*) FROM "OutboxMessages" WHERE "OrderId" = ' + "'$($preparing.id)'" + ' AND "Type" = ''OrderStatusChangedV1'''
+    Check ((Sql $statusSql) -eq '2') 'Expected Preparing and Ready events'
+    $jobSql = 'SELECT "Payload" FROM "OutboxMessages" WHERE "OrderId" = ' + "'$($preparing.id)'" + ' AND "Type" = ''OrderCreatedMessage'''
+    Publish (Sql $jobSql)
+    Wait-Until {
+        (Compose logs --no-color kitchen-worker | Out-String) -match "Skipping order $($preparing.id) in status Ready"
+    } 'Replayed work was not skipped'
+    Check ((Sql $statusSql) -eq '2') 'Replayed work produced another status event'
+    Write-Host 'PASS W3 Worker claim wins, Ready cannot be cancelled, replay emits no duplicate event'
 } finally {
     Pop-Location
     Write-Host "Compose project retained for inspection: $Project"
