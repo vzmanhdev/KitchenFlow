@@ -1,44 +1,70 @@
-using System.Text.Json;
-using KitchenFlow.Contracts;
+using System.Text;
 using KitchenFlow.Messaging;
+using Order.Api.Data;
 using RabbitMQ.Client;
 
 namespace Order.Api.Messaging;
 
-public sealed class OrderPublisher(IConfiguration config, ILogger<OrderPublisher> logger)
+// The single outbox dispatcher owns and uses this publisher sequentially.
+public sealed class OrderPublisher(IConfiguration config, ILogger<OrderPublisher> logger) : IAsyncDisposable
 {
     private readonly ConnectionFactory factory = KitchenBroker.CreateFactory(config["RabbitMQ:Host"],
         config.GetValue("RabbitMQ:Port", 5672), config["RabbitMQ:User"], config["RabbitMQ:Password"]);
+    private IConnection? connection;
+    private IChannel? channel;
 
-    public async Task PublishAsync(OrderCreatedMessage message)
+    public async Task PublishAsync(OutboxMessage message, CancellationToken stoppingToken)
     {
-        // The order is already committed. Allow this bounded attempt even if the HTTP client disconnects.
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
         var token = deadline.Token;
         try
         {
-            await using var connection = await factory.CreateConnectionAsync("kitchenflow-order-api", token);
-            logger.LogInformation("Order API connected to RabbitMQ");
-            await using var channel = await connection.CreateChannelAsync(new CreateChannelOptions(
-                publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true), token);
-            await KitchenBroker.DeclareQueuesAsync(channel, token);
+            if (channel is not { IsOpen: true })
+            {
+                await DisposeAsync();
+                connection = await factory.CreateConnectionAsync("kitchenflow-outbox", token);
+                channel = await connection.CreateChannelAsync(new CreateChannelOptions(
+                    publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true), token);
+                await KitchenBroker.DeclareQueuesAsync(channel, token);
+                await KitchenBroker.DeclareStatusTopologyAsync(channel, token);
+                logger.LogInformation("Outbox publisher connected to RabbitMQ");
+            }
+
             var properties = new BasicProperties
             {
                 Persistent = true,
                 ContentType = "application/json",
-                MessageId = message.MessageId.ToString(),
-                CorrelationId = message.CorrelationId
+                MessageId = message.Id.ToString(),
+                CorrelationId = message.CorrelationId,
+                Type = message.Type
             };
-            await channel.BasicPublishAsync("", OrderMessaging.Queue, mandatory: true, properties,
-                JsonSerializer.SerializeToUtf8Bytes(message, OrderMessaging.Json), token);
-            logger.LogInformation("RabbitMQ confirmed message {MessageId} for order {OrderId}",
-                message.MessageId, message.OrderId);
+            await channel.BasicPublishAsync(message.Exchange, message.RoutingKey, mandatory: true, properties,
+                Encoding.UTF8.GetBytes(message.Payload), token);
         }
-        catch (Exception exception)
+        catch
         {
-            logger.LogError(exception,
-                "Order {OrderId} is saved but delivery of message {MessageId} could not be verified. Check the existing order before retrying.",
-                message.OrderId, message.MessageId);
+            try { await DisposeAsync(); }
+            catch (Exception exception) { logger.LogWarning(exception, "Could not close RabbitMQ publisher"); }
+            throw;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        var oldChannel = channel;
+        var oldConnection = connection;
+        channel = null;
+        connection = null;
+        try
+        {
+            if (oldChannel is not null)
+                await oldChannel.DisposeAsync();
+        }
+        finally
+        {
+            if (oldConnection is not null)
+                await oldConnection.DisposeAsync();
         }
     }
 }

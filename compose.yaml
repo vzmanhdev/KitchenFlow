@@ -50,7 +50,9 @@ services:
     environment:
       <<: *app-environment
       ASPNETCORE_ENVIRONMENT: Development
-    depends_on: *app-dependencies
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${ORDER_API_PORT:-5080}:8080"
   kitchen-worker:

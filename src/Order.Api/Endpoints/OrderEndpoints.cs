@@ -3,7 +3,6 @@ using KitchenFlow.Contracts;
 using Order.Api.Contracts;
 using Order.Api.Data;
 using Order.Api.Models;
-using Order.Api.Messaging;
 namespace Order.Api.Endpoints;
 
 public static class OrderEndpoints
@@ -23,7 +22,7 @@ public static class OrderEndpoints
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).ToListAsync()).Select(ToResponse)));
     }
     private static async Task<IResult> CreateOrder(CreateOrderRequest request, OrderDbContext db,
-        OrderPublisher publisher, HttpContext context)
+        HttpContext context)
     {
         if (request.Items is null || request.Items.Count == 0)
             return Bad("empty_order", "At least one item is required.");
@@ -36,21 +35,23 @@ public static class OrderEndpoints
         if (customer is null) return Bad("customer_not_found", "Customer does not exist.");
         var menu = await db.MenuItems.Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
         if (menu.Count != ids.Length) return Bad("menu_item_not_found", "One or more menu items do not exist.");
+        // PostgreSQL stores timestamps at microsecond precision.
+        var now = DateTime.UtcNow;
         var order = new Models.Order
         {
             Id = Guid.NewGuid(), CustomerId = customer.Id, Customer = customer,
-            CreatedAt = DateTime.UtcNow, Status = OrderStatus.Pending,
+            CreatedAt = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond)), Status = OrderStatus.Pending,
             Items = request.Items.Select(x => new OrderItem
             { MenuItemId = x!.MenuItemId, MenuItem = menu[x.MenuItemId], Quantity = x.Quantity }).ToList()
         };
         db.Orders.Add(order);
-        // EF Core wraps this single save of the entire graph in a transaction.
+        db.OutboxMessages.Add(OutboxMessage.From(new OrderCreatedMessage(Guid.NewGuid(), order.Id, order.CreatedAt,
+            context.TraceIdentifier)));
+        // One SaveChanges commits the order, its items and the outbox record together.
         await db.SaveChangesAsync();
-        await db.Entry(order).ReloadAsync();
-        await publisher.PublishAsync(new OrderCreatedMessage(Guid.NewGuid(), order.Id, order.CreatedAt,
-            context.TraceIdentifier));
         return Results.Created($"/orders/{order.Id}", ToResponse(order));
     }
+
     private static IResult Bad(string code, string message) => Results.BadRequest(new ErrorResponse(code, message));
     private static IQueryable<Models.Order> Details(OrderDbContext db) => db.Orders.AsNoTracking()
         .Include(x => x.Customer).Include(x => x.Items).ThenInclude(x => x.MenuItem);

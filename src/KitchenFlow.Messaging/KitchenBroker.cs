@@ -29,4 +29,14 @@ public static class KitchenBroker
                 ["x-dead-letter-routing-key"] = OrderMessaging.DeadLetterQueue
             }, cancellationToken: token);
     }
+
+    public static async Task DeclareStatusTopologyAsync(IChannel channel, CancellationToken token)
+    {
+        await channel.ExchangeDeclareAsync(OrderStatusChangedV1.Exchange, ExchangeType.Topic, durable: true,
+            cancellationToken: token);
+        await channel.QueueDeclareAsync(OrderStatusChangedV1.NotificationQueue, durable: true, exclusive: false,
+            autoDelete: false, cancellationToken: token);
+        await channel.QueueBindAsync(OrderStatusChangedV1.NotificationQueue, OrderStatusChangedV1.Exchange,
+            OrderStatusChangedV1.RoutingKey, cancellationToken: token);
+    }
 }
