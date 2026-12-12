@@ -101,7 +101,7 @@ public sealed class KitchenConsumer(IConfiguration config, IServiceScopeFactory 
                 || message.CreatedAt == default)
                 throw new JsonException("OrderId, MessageId and CreatedAt are required.");
 
-            if (!await PrepareAsync(message.OrderId, token))
+            if (!await PrepareAsync(message, token))
             {
                 await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false, token);
                 return;
@@ -125,14 +125,14 @@ public sealed class KitchenConsumer(IConfiguration config, IServiceScopeFactory 
         await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, token);
     }
 
-    private async Task<bool> PrepareAsync(Guid orderId, CancellationToken token)
+    private async Task<bool> PrepareAsync(OrderCreatedMessage message, CancellationToken token)
     {
+        var orderId = message.OrderId;
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<OrderDbContext>();
         var order = db.Orders.Where(x => x.Id == orderId);
-        var claimed = await order.Where(x => x.Status == OrderStatus.Pending)
-            .ExecuteUpdateAsync(update => update.SetProperty(x => x.Status, OrderStatus.Preparing), token);
-        if (claimed == 1)
+        if (await db.TryChangeStatusAsync(orderId, OrderStatus.Pending, OrderStatus.Preparing,
+                message.CorrelationId, token))
         {
             logger.LogInformation("Order {OrderId} is Preparing", orderId);
         }
@@ -156,9 +156,8 @@ public sealed class KitchenConsumer(IConfiguration config, IServiceScopeFactory 
         }
 
         await Task.Delay(cookingTime, token);
-        var updated = await order.Where(x => x.Status == OrderStatus.Preparing)
-            .ExecuteUpdateAsync(update => update.SetProperty(x => x.Status, OrderStatus.Ready), token);
-        if (updated == 1)
+        if (await db.TryChangeStatusAsync(orderId, OrderStatus.Preparing, OrderStatus.Ready,
+                message.CorrelationId, token))
         {
             logger.LogInformation("Order {OrderId} is Ready", orderId);
             return true;
