@@ -12,6 +12,7 @@ public static class OrderEndpoints
         app.MapGet("/menu", async (OrderDbContext db) => Results.Ok(await db.MenuItems.AsNoTracking()
             .OrderBy(x => x.Id).Select(x => new MenuItemResponse(x.Id, x.Name)).ToListAsync()));
         app.MapPost("/orders", CreateOrder);
+        app.MapPost("/orders/{id}/cancel", CancelOrder);
         app.MapGet("/orders/{id}", async (Guid id, OrderDbContext db) =>
         {
             var order = await Details(db).SingleOrDefaultAsync(x => x.Id == id);
@@ -52,6 +53,22 @@ public static class OrderEndpoints
         return Results.Created($"/orders/{order.Id}", ToResponse(order));
     }
 
+    private static async Task<IResult> CancelOrder(Guid id, OrderDbContext db, HttpContext context,
+        CancellationToken token)
+    {
+        if (await db.TryChangeStatusAsync(id, OrderStatus.Pending, OrderStatus.Cancelled,
+                context.TraceIdentifier, token))
+            return Results.NoContent();
+
+        var status = await db.Orders.Where(x => x.Id == id)
+            .Select(x => (OrderStatus?)x.Status).SingleOrDefaultAsync(token);
+        return status switch
+        {
+            null => Results.NotFound(new ErrorResponse("order_not_found", "Order does not exist.")),
+            OrderStatus.Cancelled => Results.NoContent(),
+            _ => Results.Conflict(new ErrorResponse("order_not_pending", "The kitchen has already started the order."))
+        };
+    }
     private static IResult Bad(string code, string message) => Results.BadRequest(new ErrorResponse(code, message));
     private static IQueryable<Models.Order> Details(OrderDbContext db) => db.Orders.AsNoTracking()
         .Include(x => x.Customer).Include(x => x.Items).ThenInclude(x => x.MenuItem);
