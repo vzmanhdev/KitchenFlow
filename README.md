@@ -12,7 +12,7 @@ KitchenFlow cung cấp API để khách hàng xem thực đơn, tạo đơn và 
 - Kiểm tra khách hàng, món ăn, số lượng và món bị trùng trước khi lưu.
 - Cung cấp dữ liệu mẫu cho môi trường phát triển.
 
-Tuần 2 thêm RabbitMQ và Kitchen Worker. API lưu đơn mới ở `Pending`. Kitchen Worker nhận message và lưu lần lượt `Preparing` và `Ready` vào PostgreSQL. Xem [hướng dẫn chạy và demo Tuần 2](docs/week2/04-setup-guide.md), [kiến trúc](docs/week2/01-architecture.md) và [kết quả kiểm thử](docs/week2/03-testing.md).
+Tuần 3 bổ sung Transactional Outbox, hủy đơn `Pending` và pub/sub cho sự kiện trạng thái. API lưu đơn cùng công việc bếp trong PostgreSQL. Kitchen Worker tiếp tục xử lý `Pending → Preparing → Ready`. Xem [hướng dẫn vận hành và demo Tuần 3](docs/week3/README.md).
 
 ## Công nghệ
 
@@ -112,7 +112,7 @@ Migration tạo schema và các ràng buộc dữ liệu. API không tự áp d�
 
 ### 4. Khởi động API
 
-Các lệnh dưới đây chạy API trực tiếp trên host. Để đơn chuyển sang `Ready`, khởi động RabbitMQ và Worker theo [hướng dẫn Tuần 2](docs/week2/04-setup-guide.md). API vẫn lưu đơn trong thời gian broker gián đoạn và ghi log khi chưa xác nhận được publish.
+Các lệnh dưới đây chạy API trực tiếp trên host. Để đơn chuyển sang `Ready`, khởi động RabbitMQ và Worker theo [hướng dẫn Tuần 3](docs/week3/README.md). Khi broker gián đoạn, API lưu đơn cùng bản ghi outbox và dispatcher tự thử lại.
 
 ```powershell
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
@@ -203,9 +203,13 @@ Các mã lỗi gồm `empty_order`, `invalid_quantity`, `duplicate_menu_item`, `
 
 Request bị ASP.NET Core từ chối trước khi vào handler có định dạng khác: JSON sai cú pháp hoặc GUID không hợp lệ trả `400`; Content-Type không được hỗ trợ trả `415`. Các phản hồi này có body rỗng theo cấu hình hiện tại.
 
+### Hủy đơn đang chờ
+
+`POST /orders/{id}/cancel` trả `204` khi hủy thành công hoặc đơn đã hủy, `404` nếu không tìm thấy đơn và `409` khi bếp đã nhận hoặc hoàn thành đơn.
+
 ## Kiểm thử
 
-Khi Docker Linux Engine hoạt động, chạy `pwsh -NoProfile -File scripts/Test-Week2.ps1` để kiểm thử luồng Tuần 2 trên dự án Compose riêng.
+Khi Docker Linux Engine hoạt động, chạy `pwsh -NoProfile -File scripts/Test-Week2.ps1` để chạy kiểm thử hồi quy Tuần 2 và các ca tích hợp Tuần 3 trên dự án Compose riêng.
 
 Khi API đang chạy tại cổng `5080`, mở một cửa sổ PowerShell khác tại thư mục dự án:
 
