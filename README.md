@@ -6,6 +6,8 @@ KitchenFlow cung cấp API để khách hàng xem thực đơn, tạo đơn và 
 
 ## Chức năng
 
+**Tuần 4** bổ sung Notification API, SignalR, Console Client và giao diện tiếng Việt theo dõi trạng thái đơn. Xem [kiến trúc](docs/week4/01-architecture.md), [hướng dẫn chạy](docs/week4/05-setup-guide.md), [demo](docs/week4/06-demo-scenarios.md) và [27 ca kiểm thử](docs/week4/04-testing.md).
+
 - Xem danh sách món ăn.
 - Tạo đơn hàng gồm một hoặc nhiều món.
 - Tra cứu chi tiết đơn theo mã và xem danh sách đơn mới nhất.

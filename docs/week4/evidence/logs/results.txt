@@ -1,0 +1,59 @@
+Week 4 / 2026-12-18 / scripts/Test-Week4.ps1
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+PASS event validation and version checks
+PASS TC01 TC07 startup and single consumer
+PASS TC23 invalid input and missing order
+PASS TC02 TC03 TC04 TC05 TC06 TC10 TC11 TC12 groups, cancel, duplicate and quarantine
+PASS TC14 pending with worker stopped 498662f1-71af-4558-ad6c-956957f0d94c
+PASS TC08 TC09 TC15 TC24 live Preparing then Ready
+PASS TC13 TC22 delayed Preparing, late join after Ready
+PASS TC16 TC20 durable backlog and reconnecting
+PASS TC17 TC21 backlog drained, rejoined and refreshed 96ad4da6-6fb2-48d0-b3fe-424c7e988943
+PASS TC18 TC19 outbox recovery b5690d26-e8f4-406c-baa4-85dcbf8f066f
+POST /orders eab934d7-7450-42d7-8350-88fc1e788a8b Pending
+WatchOrder eab934d7-7450-42d7-8350-88fc1e788a8b
+GET /orders/eab934d7-7450-42d7-8350-88fc1e788a8b Pending
+OrderStatusChanged eab934d7-7450-42d7-8350-88fc1e788a8b Preparing event=937e37a2-fc8f-4a52-85ed-837398c93b44
+GET /orders/eab934d7-7450-42d7-8350-88fc1e788a8b Preparing
+OrderStatusChanged eab934d7-7450-42d7-8350-88fc1e788a8b Ready event=208e474b-4d83-4fab-a3a6-0eac66b9014e
+GET /orders/eab934d7-7450-42d7-8350-88fc1e788a8b Ready
+PASS TC25 TC26 console and Compose
+Build succeeded.
+PASS TC27 Week 2 and Week 3 regression
+
+Regression results / scripts/Test-Week2.ps1
+PASS TC01–TC03 RabbitMQ connection, PostgreSQL Pending, confirm
+PASS TC04–TC05 Preparing then Ready
+PASS TC06 Three orders processed sequentially
+PASS TC07 Three durable queued orders with Worker stopped
+PASS TC08 Queued orders reached Ready after Worker restart
+PASS TC09 Ready duplicate skipped
+PASS TC10 Invalid message logged and dead-lettered; Worker still running
+PASS TC11 Order persisted after API restart
+PASS TC12 Outbox recovered after API and RabbitMQ restarts
+PASS W3 Confirmed publish with failed marker is retried with the same message ID
+PASS menu 200
+PASS create 201 Location=/orders/06dd2d83-b415-4f32-92b2-b9712ab892c7 Pending
+PASS detail 200 quantities 2,1
+PASS list 200 newest first
+PASS absent order 404
+PASS validation 400 empty_order
+PASS validation 400 customer_not_found
+PASS validation 400 menu_item_not_found
+PASS validation 400 invalid_quantity
+PASS validation 400 duplicate_menu_item
+PASS validation 400 empty_order
+PASS validation 400 invalid_quantity
+PASS rejected requests did not create orders
+PASS TC13 Week 1 HTTP regression suite
+PASS W3 Atomic rollback on outbox insert failure
+PASS W3 Cancellation wins, repeated call is idempotent, two queues receive the same event
+PASS W3 Worker claim wins, Ready cannot be cancelled, replay emits no duplicate event
+
+Additional checks / Chrome and existing order console
+PASS no Access-Control-Allow-Origin for unrelated origin
+PASS intercepted HTTP 503, visible retry, successful real GET after 5s
+WatchOrder 7283b402-53b3-40d8-8486-63ccb74e4d8c
+GET /orders/7283b402-53b3-40d8-8486-63ccb74e4d8c Ready
