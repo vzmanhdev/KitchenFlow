@@ -1,13 +1,15 @@
 using System.Text;
 using KitchenFlow.Contracts;
 using KitchenFlow.Messaging;
+using KitchenFlow.NotificationApi.Hubs;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Caching.Memory;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
 namespace KitchenFlow.NotificationApi.Consumers;
 
-public sealed class OrderStatusConsumer(IConfiguration config, ILogger<OrderStatusConsumer> logger)
+public sealed class OrderStatusConsumer(IConfiguration config, IHubContext<OrderHub> hub, ILogger<OrderStatusConsumer> logger)
     : BackgroundService
 {
     private const string Quarantine = OrderStatusChangedV1.NotificationQueue + ".dead";
@@ -106,6 +108,8 @@ public sealed class OrderStatusConsumer(IConfiguration config, ILogger<OrderStat
             try
             {
                 token.ThrowIfCancellationRequested();
+                await hub.Clients.Group(OrderHub.GroupName(change.OrderId))
+                    .SendAsync("OrderStatusChanged", change, token);
                 logger.LogInformation("Processed event {EventId} for order {OrderId} status {Status} correlation {CorrelationId}",
                     change.EventId, change.OrderId, change.Status, change.CorrelationId);
                 processed.Set(change.EventId, true, new MemoryCacheEntryOptions

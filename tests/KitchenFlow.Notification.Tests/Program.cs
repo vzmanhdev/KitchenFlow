@@ -1,6 +1,7 @@
 using System.Text.Json;
 using KitchenFlow.Contracts;
 using KitchenFlow.NotificationApi.Consumers;
+using KitchenFlow.NotificationApi.Hubs;
 
 var change = new OrderStatusChangedV1(Guid.NewGuid(), Guid.NewGuid(), "Pending", "Preparing", DateTime.UtcNow, "test");
 var json = JsonSerializer.Serialize(change, OrderMessaging.Json);
@@ -13,3 +14,5 @@ foreach (var invalid in new[] { "{", "null", "{}", json.Replace("Preparing", "Re
         throw new Exception($"Invalid event accepted: {invalid}");
 }
 Console.WriteLine("PASS event validation and version checks");
+if (OrderHub.GroupName(change.OrderId) != $"order:{change.OrderId:D}")
+    throw new Exception("Invalid group key");
