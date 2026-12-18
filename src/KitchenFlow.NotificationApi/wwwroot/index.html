@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Theo dõi đơn hàng · KitchenFlow</title>
+  <link rel="icon" href="/bowl.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/vendor/signalr.min.js"></script>
+  <script defer src="/track.js"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="/">
+    <svg viewBox="0 0 48 44" aria-hidden="true"><path d="M4 21h40a20 20 0 0 1-40 0Z M16 41h16 M15 15c-5-5 5-6 0-11 M24 15c-5-5 5-6 0-11 M33 15c-5-5 5-6 0-11"/></svg>
+    KitchenFlow
+  </a>
+  <span id="connection" role="status" hidden></span>
+</header>
+<main>
+  <section id="lookup">
+    <h1>Theo dõi đơn hàng</h1>
+    <p>Nhập mã đơn để xem bếp đang chuẩn bị đến đâu.</p>
+    <form action="/track">
+      <label for="code">Mã đơn hàng</label>
+      <input id="code" name="orderId" placeholder="Dán mã đơn của bạn" aria-describedby="error" autocomplete="off" spellcheck="false">
+      <button>Tra cứu đơn hàng <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-7-7 7 7-7 7"/></svg></button>
+    </form>
+  </section>
+  <section id="tracking" hidden>
+    <a href="/" class="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12H3m7-7-7 7 7 7"/></svg>Tra cứu đơn khác</a>
+    <h1 id="state" aria-live="polite">Đang tìm đơn…</h1>
+    <ol hidden>
+      <li>Chờ xử lý</li><li>Đang chuẩn bị</li><li>Sẵn sàng</li>
+    </ol>
+    <article hidden>
+      <h2>Chi tiết đơn hàng</h2>
+      <dl>
+        <dt>Khách hàng</dt><dd id="customer"></dd>
+        <dt>Mã đơn</dt><dd id="id"></dd>
+      </dl>
+      <ul></ul>
+      <footer>Tổng số phần <strong id="total"></strong></footer>
+    </article>
+  </section>
+  <p role="alert" id="error"></p>
+  <button id="retry" hidden>Thử lại</button>
+  <noscript>Hãy bật JavaScript để theo dõi đơn hàng.</noscript>
+</main>
+</body>
+</html>

@@ -1,0 +1,99 @@
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-display: swap;
+  font-weight: 400;
+  src: url(/vendor/be-vietnam-pro-latin-400-normal.woff2);
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-display: swap;
+  font-weight: 400;
+  src: url(/vendor/be-vietnam-pro-latin-ext-400-normal.woff2);
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-display: swap;
+  font-weight: 400;
+  src: url(/vendor/be-vietnam-pro-vietnamese-400-normal.woff2);
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-display: swap;
+  font-weight: 700;
+  src: url(/vendor/be-vietnam-pro-latin-700-normal.woff2);
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-display: swap;
+  font-weight: 700;
+  src: url(/vendor/be-vietnam-pro-latin-ext-700-normal.woff2);
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-display: swap;
+  font-weight: 700;
+  src: url(/vendor/be-vietnam-pro-vietnamese-700-normal.woff2);
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+:root { --green: #14473a; --rust: #bb441d; --muted: #54675e; --line: #d7dacf }
+body {
+  margin: 0;
+  background: #f7f6ec;
+  color: var(--green);
+  font: 1rem/1.6 "Be Vietnam Pro", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+::selection { background: #f9cbad }
+:focus-visible { outline: 3px solid var(--rust); outline-offset: 4px }
+header, footer, ul li, button, a, #connection { display: flex; align-items: center }
+header, footer, ul li { justify-content: space-between }
+header { padding: 22px 5vw; border-bottom: 1px solid var(--line) }
+a { width: fit-content; gap: 10px; color: inherit; text-decoration: none }
+svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.brand { font-weight: bold; font-size: 1.4rem; letter-spacing: -.04em }
+.brand svg { width: 38px; stroke: var(--rust); stroke-width: 3 }
+#connection, .back { font-size: .875rem }
+#connection::before { content: ""; width: 9px; height: 9px; background: var(--rust); border-radius: 50%; margin-right: 7px }
+#connection.online::before { background: #138058 }
+.back:hover { text-decoration: underline; text-underline-offset: 4px }
+main { max-width: 600px; margin: 0 auto; padding: clamp(30px,6vh,72px) 22px }
+#lookup { padding-top: 13vh }
+h1 { font-size: clamp(1.8rem,5vw,2.9rem); line-height: 1.3; letter-spacing: -.04em; margin: 24px 0 12px; text-wrap: balance }
+p { margin: 0; color: var(--muted) }
+form { margin-top: 36px }
+label, h2 { font-weight: bold }
+button, input { width: 100%; border-radius: 10px; font: inherit; padding: 15px 16px }
+input { margin: 8px 0 16px; border: 1px solid #89968f; caret-color: var(--rust); color: inherit }
+input::placeholder { color: var(--muted) }
+button { justify-content: center; cursor: pointer; background: var(--green); color: white; border: 0; font-weight: bold; gap: 12px }
+button:hover { background: #226252 }
+#error, #retry { margin-top: 20px; color: #9d3515 }
+#retry { background: white; border: 1px solid currentColor }
+#retry:hover { background: #fce8d6 }
+ol, ul { list-style: none; padding: 0; margin: 0 }
+ol { display: flex; margin: 32px 0 40px; font-size: .9rem }
+ol li { position: relative; width: 33.33%; text-align: center; color: var(--muted) }
+ol li::before { content: ""; display: block; margin: 0 auto 10px; width: 16px; height: 16px; border-radius: 50%; background: #afb9af }
+ol li + li::after { content: ""; position: absolute; top: 7px; height: 2px; width: 100%; left: -50%; z-index: -1; background: var(--line) }
+ol .done { color: var(--rust); font-weight: bold }
+ol .done::before, ol .done::after { background: currentColor }
+[aria-current=step]::before { outline: 2px solid; outline-offset: 4px }
+article { padding: 26px 30px; background: #fff; border-radius: 14px; box-shadow: 0 10px 36px #31452810; margin-top: 28px }
+h2 { font-size: 1.2rem; margin: 0 0 14px }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 8px; font-size: .875rem; margin: 0 }
+dt { color: var(--muted) }
+dd { text-align: right; margin: 0; overflow-wrap: anywhere }
+ul { border-block: 1px dashed #b8beb2; margin: 20px 0; padding: 14px 0 }
+ul li { padding: 4px 0 }
+@media (max-width: 520px) {
+  header { padding: 18px 14px }
+  .brand { font-size: 1.07rem; gap: 6px }
+  .brand svg { width: 28px }
+  #connection, ol { font-size: .75rem }
+  main { padding-inline: 16px }
+  article { padding: 20px 16px }
+  dl { font-size: .8rem }
+  #id { grid-column: 1/-1; text-align: left }
+  #lookup { padding-top: 6vh }
+}
