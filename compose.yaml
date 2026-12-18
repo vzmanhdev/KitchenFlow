@@ -55,6 +55,17 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:${ORDER_API_PORT:-5080}:8080"
+  notification-api:
+    profiles: [apps]
+    build:
+      context: .
+      target: notifications
+    environment:
+      RabbitMQ__Host: rabbitmq
+      RabbitMQ__User: ${RABBITMQ_USER:-kitchenflow}
+      RabbitMQ__Password: ${RABBITMQ_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${NOTIFICATION_API_PORT:-5090}:8080"
   kitchen-worker:
     profiles: [apps]
     build:

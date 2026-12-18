@@ -4,6 +4,13 @@ COPY NuGet.Config ./
 COPY src ./src
 RUN dotnet publish src/KitchenFlow.KitchenWorker -c Release -o /out/worker
 RUN dotnet publish src/Order.Api -c Release -o /out/api
+RUN dotnet publish src/KitchenFlow.NotificationApi -c Release -o /out/notifications
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS notifications
+WORKDIR /app
+COPY --from=build /out/notifications .
+USER app
+ENTRYPOINT ["dotnet", "KitchenFlow.NotificationApi.dll"]
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS api
 WORKDIR /app

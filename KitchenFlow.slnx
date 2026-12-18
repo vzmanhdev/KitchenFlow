@@ -1,11 +1,13 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/KitchenFlow.NotificationApi/KitchenFlow.NotificationApi.csproj" />
     <Project Path="src/KitchenFlow.Contracts/KitchenFlow.Contracts.csproj" />
     <Project Path="src/KitchenFlow.Messaging/KitchenFlow.Messaging.csproj" />
     <Project Path="src/KitchenFlow.KitchenWorker/KitchenFlow.KitchenWorker.csproj" />
     <Project Path="src/Order.Api/Order.Api.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/KitchenFlow.Notification.Tests/KitchenFlow.Notification.Tests.csproj" />
     <Project Path="tests/KitchenFlow.Contracts.Tests/KitchenFlow.Contracts.Tests.csproj" />
   </Folder>
 </Solution>
