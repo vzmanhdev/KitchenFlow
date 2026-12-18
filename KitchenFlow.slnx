@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/KitchenFlow.RealtimeClient/KitchenFlow.RealtimeClient.csproj" />
     <Project Path="src/KitchenFlow.NotificationApi/KitchenFlow.NotificationApi.csproj" />
     <Project Path="src/KitchenFlow.Contracts/KitchenFlow.Contracts.csproj" />
     <Project Path="src/KitchenFlow.Messaging/KitchenFlow.Messaging.csproj" />
